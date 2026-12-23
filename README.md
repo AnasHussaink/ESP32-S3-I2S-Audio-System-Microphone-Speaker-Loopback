@@ -1,8 +1,12 @@
 # ESP32-S3 I2S Audio System | Microphone Loopback & Wi-Fi Radio
 
-[![ESP32-S3 audio system with INMP441 microphone and MAX98357A amplifier](docs/cover.jpg)](docs/loopback.mp4)
+![ESP32-S3 audio system with INMP441 microphone and MAX98357A amplifier](docs/cover.jpg)
 
-**[Watch the microphone-to-speaker demo with sound](docs/loopback.mp4)** · Listen for the repeated “hello” and counting as the speaker reproduces the input.
+### Hardware demo · Play with sound
+
+https://github.com/user-attachments/assets/a5d7b358-de19-4c74-a59d-5fe369306a43
+
+Listen for the repeated “hello” and counting as the speaker reproduces the input.
 
 I built this system to get live microphone audio through an ESP32-S3 and out of a speaker while controlling background noise and acoustic feedback. The same amplifier also plays an internet radio stream using a separate sketch.
 
