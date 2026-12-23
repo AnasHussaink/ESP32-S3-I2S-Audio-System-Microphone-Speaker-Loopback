@@ -1,92 +1,84 @@
-# ESP32-S3 I2S Audio System
+# ESP32-S3 I2S Audio System | Microphone Loopback & Wi-Fi Radio
 
-A practical embedded-audio project for the ESP32-S3 demonstrating digital microphone input, I2S speaker output, real-time microphone-to-speaker loopback, and Wi-Fi internet radio.
+[![ESP32-S3 audio system with INMP441 microphone and MAX98357A amplifier](docs/cover.jpg)](docs/loopback.mp4)
 
-## Overview
+**[Watch the microphone-to-speaker demo with sound](docs/loopback.mp4)** · Listen for the repeated “hello” and counting as the speaker reproduces the input.
 
-This repository is organized as a progressive audio lab:
-1. Test the MAX98357A speaker path.
-2. Test the INMP441 microphone.
-3. Combine both into real-time I2S loopback.
-4. Extend the platform with Wi-Fi internet radio.
+I built this system to get live microphone audio through an ESP32-S3 and out of a speaker while controlling background noise and acoustic feedback. The same amplifier also plays an internet radio stream using a separate sketch.
 
-The project focuses on reliable I2S configuration, buffering, signal scaling, noise handling, and feedback protection.
+## Two ways to use the hardware
 
-## Hardware
+![Local loopback and separate Wi-Fi radio audio paths](docs/I2S-modes.svg)
 
-| Component | Model | Purpose |
-|---|---|---|
-| MCU | ESP32-S3 Dev Module | Audio processing and Wi-Fi |
-| Microphone | INMP441 | I2S digital input |
-| Amplifier | MAX98357A | I2S Class-D output |
-| Speaker | 4Ω / 8Ω | Audio playback |
+| Mode | Firmware | PlatformIO target | What to expect |
+|---|---|---|---|
+| Microphone loopback | [Audio_Test.ino](Audio_Test.ino) | `loopback` | Local audio playback and a serial level meter. No network required. |
+| Internet radio | [Speaker_Test.ino](Speaker_Test.ino) | `speaker` | Wi-Fi streaming through the MAX98357A using ESP32-audioI2S. |
 
-### Pin Configuration
+The video demonstrates loopback. Radio playback depends on Wi-Fi and the configured station being available.
 
-INMP441: VDD → 3.3V, GND → GND, L/R → GND, SCK → GPIO18, WS → GPIO17, SD → GPIO15.
+## Hardware and wiring
 
-MAX98357A: VIN → 5V, GND → GND, BCLK → GPIO3, LRC → GPIO8, DIN → GPIO16.
+I used an ESP32-S3, an INMP441 digital microphone and a MAX98357A I2S Class-D amplifier with a 4 Ω or 8 Ω speaker.
 
-> Never connect MAX98357A OUT− to GND. The INMP441 must be powered from 3.3V.
+![Module wiring and GPIO assignments](docs/ESP32-wiring.svg)
 
-## Project Structure
+| Module | Power and channel | Bit clock | Word select | Audio data |
+|---|---|---|---|---|
+| INMP441 | VDD to 3.3 V, L/R to GND | SCK → GPIO18 | WS → GPIO17 | SD → GPIO15 |
+| MAX98357A | VIN to 5 V | BCLK → GPIO3 | LRC → GPIO8 | DIN → GPIO16 |
 
-01_speaker_test/ — MAX98357A output test  
-02_mic_test/ — INMP441 input test  
-03_loopback/ — microphone-to-speaker loopback  
-04_internet_radio/ — Wi-Fi audio playback
+Connect the module grounds to ESP32 ground. Connect the speaker between OUT+ and OUT−. Keep OUT− isolated from ground. The drawing shows signal connections rather than physical header positions.
 
-## Technical Highlights
+<img src="docs/bench.jpg" alt="Original bench photograph of the hardware" width="420">
 
-- ESP32-S3 I2S RX/TX configuration
-- 16-bit speaker playback and 32-bit INMP441 capture
-- DMA buffering and PSRAM support
-- Real-time audio signal processing
-- Noise-gate processing
-- Peak monitoring and feedback detection
-- Wi-Fi audio streaming
+## How the real-time audio path works
 
-## Getting Started
+![I2S receive and transmit signals and clock directions](docs/I2S-signals.svg)
 
-Run the examples in this order:
+The ESP32-S3 drives the clocks on both buses. I2S 1 captures microphone data and I2S 0 sends audio to the amplifier. DMA buffers let the firmware process samples in blocks.
 
-Speaker test → Microphone test → Loopback → Internet radio
+| Processing step | Setting in the loopback sketch |
+|---|---|
+| Capture | 16 kHz, 32-bit I2S microphone input |
+| Buffer | 256 frames, equivalent to 16 ms of samples at 16 kHz |
+| Scaling | Right shift by 14 bits before conversion to 16-bit samples |
+| Noise gate | Silence samples with absolute amplitude below 1,000 |
+| Peak protection | Mute the block when the peak exceeds 20,000 |
+| Output | Unity gain, 16-bit I2S playback and serial level monitoring |
 
-Open the corresponding Arduino sketch, configure the ESP32-S3 board, connect the hardware, and upload.
+The block duration describes buffering. End-to-end latency was not measured. The peak guard can also mute loud speech, so speaker placement still matters.
 
-## Arduino IDE
+## Build and test
 
-Recommended configuration:
-- ESP32S3 Dev Module
-- Huge APP / 3MB partition
-- OPI PSRAM
-- USB CDC on Boot enabled
-- Hardware CDC and JTAG
-- 921600 upload speed
+Install PlatformIO and connect the board with a USB data cable. The [build configuration](platformio.ini) targets the ESP32-S3 DevKitC-1 with Arduino C++ and OPI PSRAM. Each environment compiles one sketch through its own [wrapper](pio-src).
 
-## Troubleshooting
+### 1. Check the speaker and radio
 
-If microphone amplitude is zero, check 3.3V power, the L/R-to-GND connection, GPIO mapping, and 32-bit I2S capture.
+Set `WIFI_SSID` and `WIFI_PASSWORD` locally in `Speaker_Test.ino`. Keep credentials out of commits. Check the stream URL if the station has changed.
 
-If there is no speaker output, check amplifier power, speaker wiring, and BCLK/LRC/DIN configuration.
+```sh
+pio run -e speaker -t upload
+pio device monitor -b 115200
+```
 
-If feedback occurs, move the microphone and speaker apart and reduce output gain.
+Look for the Wi-Fi connection and stream messages. If the connection succeeds but the speaker stays silent, check VIN, DIN and the two clock connections.
 
-## Learning Outcomes
+### 2. Run local loopback
 
-Embedded audio, digital I2S interfaces, DMA buffering, real-time signal processing, hardware debugging, and resource-aware ESP32 development.
+Close the serial monitor, separate the microphone and speaker, then upload the loopback firmware.
 
-## License
+```sh
+pio run -e loopback -t upload
+pio device monitor -b 115200
+```
 
-See LICENSE.
+Speak toward the microphone and watch the meter. A moving bar with audible playback checks both sides of the signal path. If it stays at zero, check 3.3 V, L/R and GPIO15. If it shows `MUTED-FEEDBACK`, increase physical separation before adjusting the gate.
 
+## Related project
 
-## Development and quality
+[VoiceCore](https://github.com/AnasHussaink/Voice_Core_ESP32_Edge_AI_Voice-Assistant) uses the same microphone and amplifier for an ESP32-S3 voice assistant with WAV recording, speech recognition and synthesized replies.
+
+[Development and CI checks](CONTRIBUTING.md) · Built by **Anas Hussain Khan**.
 
 [![Repository quality](https://github.com/AnasHussaink/ESP32-S3-I2S-Audio-System-Microphone-Speaker-Loopback/actions/workflows/quality.yml/badge.svg)](https://github.com/AnasHussaink/ESP32-S3-I2S-Audio-System-Microphone-Speaker-Loopback/actions/workflows/quality.yml)
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for branch/PR workflow, local checks and CI coverage.
-
-## Technical scope
-
-ESP32-S3 embedded audio with Arduino C++, I2S, INMP441, MAX98357A, DMA buffering and microphone-to-speaker loopback. PlatformIO compiles the original sketches through small C++ wrappers in `pio-src/`.
